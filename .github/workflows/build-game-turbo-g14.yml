@@ -1,4 +1,4 @@
-name: Build APK
+name: construir
 
 on:
   push:
@@ -9,17 +9,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - uses: android-actions/setup-android@v3
+      - name: Baixar repositorio
+        uses: actions/checkout@v4
 
       - name: Extrair ZIP se existir
         run: |
+          set -euo pipefail
           ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1 || true)
           if [ -n "$ZIP_FILE" ]; then
             unzip -qo "$ZIP_FILE" -d /tmp/src
@@ -32,12 +27,29 @@ jobs:
           fi
           chmod +x gradlew 2>/dev/null || true
 
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Preparar Android SDK e licencas
+        run: |
+          set -euo pipefail
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          mkdir -p "$SDK_DIR"
+          echo "sdk.dir=$SDK_DIR" > local.properties
+          SDKMANAGER=$(find "$SDK_DIR" -name "sdkmanager" -type f 2>/dev/null | head -n 1 || true)
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
+          fi
+
       - name: Compilar APK
         run: ./gradlew assembleDebug --stacktrace
 
-      - name: Baixar APK nos Artifacts
+      - name: Enviar APK gerado
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug-apk
+          name: Game-Turbo-G14-APK
           path: app/build/outputs/apk/debug/*.apk
           
