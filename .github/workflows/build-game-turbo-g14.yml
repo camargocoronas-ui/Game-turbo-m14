@@ -1,4 +1,4 @@
-name: Build Game Turbo G14
+name: Build APK
 
 on:
   push:
@@ -9,61 +9,35 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Baixar repositorio
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Encontrar e extrair qualquer ZIP do projeto
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p /tmp/gt_extract
-          ZIP_FILE="$(find . -maxdepth 3 -type f -name '*.zip' | head -n 1 || true)"
-          if [ -n "$ZIP_FILE" ]; then
-            echo "Usando pacote ZIP: $ZIP_FILE"
-            unzip -qo "$ZIP_FILE" -d /tmp/gt_extract
-            if [ -d "/tmp/gt_extract/app" ]; then
-              cp -rn /tmp/gt_extract/* .
-            else
-              INNER_APP="$(find /tmp/gt_extract -maxdepth 3 -name 'gradlew' -o -name 'build.gradle*' | head -n 1 || true)"
-              if [ -n "$INNER_APP" ]; then
-                SRC_ROOT="$(dirname "$INNER_APP")"
-                cp -rn "$SRC_ROOT"/* .
-              fi
-            fi
-          else
-            echo "Nenhum ZIP encontrado; compilando estrutura atual do repositorio."
-          fi
-          chmod +x gradlew 2>/dev/null || true
-
-      - name: Configurar Java 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Configurar SDK do Android
-        uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v3
 
-      - name: Aceitar licencas do Android SDK
-        shell: bash
+      - name: Extrair ZIP se existir
         run: |
-          set -euo pipefail
-          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          yes | sdkmanager --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
+          ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1 || true)
+          if [ -n "$ZIP_FILE" ]; then
+            unzip -qo "$ZIP_FILE" -d /tmp/src
+            INNER=$(find /tmp/src -maxdepth 3 -name "gradlew" -o -name "settings.gradle*" | head -n 1 || true)
+            if [ -n "$INNER" ]; then
+              cp -rn "$(dirname "$INNER")"/* .
+            else
+              cp -rn /tmp/src/* .
+            fi
+          fi
+          chmod +x gradlew 2>/dev/null || true
 
       - name: Compilar APK
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -f "./gradlew" ]; then
-            ./gradlew assembleDebug --stacktrace
-          else
-            gradle assembleDebug --stacktrace
-          fi
+        run: ./gradlew assembleDebug --stacktrace
 
-      - name: Enviar APK gerado
+      - name: Baixar APK nos Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Game-Turbo-G14-APK
-          path: app/build/outputs/apk/**/*.apk
+          name: app-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
           
